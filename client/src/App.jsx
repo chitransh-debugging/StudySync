@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, getToken, setToken } from './api';
+import Dashboard from './Dashboard';
 
 const page = { padding: 40, fontFamily: 'sans-serif', maxWidth: 420 };
 
@@ -94,19 +95,7 @@ function App() {
     );
   }
 
-  return (
-    <div style={page}>
-      <h1>StudySync</h1>
-      <p>✅ Logged in</p>
-      <ul>
-        <li><b>{user.name}</b></li>
-        <li>{user.email}</li>
-        <li>Timezone: {user.timezone}</li>
-      </ul>
-      <p>(Dashboard placeholder — tasks and the study timer arrive next.)</p>
-      <button onClick={logout}>Log out</button>
-    </div>
-  );
+  return <Dashboard user={user} onLogout={logout} />;
 }
 
 export default App;
