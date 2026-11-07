@@ -8,29 +8,25 @@ const app = express();
 app.use(cors({ origin: 'http://localhost:5173' }));
 app.use(express.json());
 
-// Health check (kept from Step 3)
 app.get('/api/health', (req, res) => {
   res.json({ status: 'Server is running' });
 });
 
-// Socket.IO needs the raw http server
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: 'http://localhost:5173', methods: ['GET', 'POST'] },
 });
 
-// ---------- Phase 0 temporary state (in memory — gone on restart) ----------
+// ---------- Phase 0 temporary state ----------
 const ROOM = 'demo-room';
-const rooms = {
-  [ROOM]: { members: {} }, // memberId -> member object
-};
-
-const socketToMember = new Map(); // socket.id -> memberId
-const memberSockets = new Map();  // memberId -> latest socket.id
+const rooms = { [ROOM]: { members: {} } };
+const socketToMember = new Map();
+const memberSockets = new Map();
 
 function broadcastRoom() {
   io.to(ROOM).emit('room_state', {
     roomId: ROOM,
+    serverNow: Date.now(),
     members: Object.values(rooms[ROOM].members),
   });
 }
@@ -45,17 +41,16 @@ io.on('connection', (socket) => {
 
     const room = rooms[ROOM];
     if (!room.members[memberId]) {
-      // brand new member
       room.members[memberId] = {
         id: memberId,
         name,
-        status: 'IDLE',        // IDLE | STUDYING | ON_BREAK
-        studyStartedAt: null,  // server timestamp (used in next message)
+        status: 'IDLE',
+        studyStartedAt: null, // open segment start (null = no open segment)
         breakEndsAt: null,
+        accumulatedMs: 0,     // ← NEW: banked time from closed segments
         connected: true,
       };
     } else {
-      // returning member (page refresh) — keep status and timestamps
       room.members[memberId].name = name;
       room.members[memberId].connected = true;
     }
@@ -64,27 +59,43 @@ io.on('connection', (socket) => {
 
   socket.on('start_study', ({ memberId }) => {
     const m = rooms[ROOM].members[memberId];
-    if (!m) return;
+    if (!m || m.status === 'STUDYING') return;
+
+    // Fresh session resets the bank. Resume (from ON_BREAK) keeps it.
+    if (m.status !== 'ON_BREAK') {
+      m.accumulatedMs = 0;
+    }
     m.status = 'STUDYING';
-    m.studyStartedAt = Date.now(); // SERVER records the time, not the browser
+    m.studyStartedAt = Date.now(); // open a new segment
     m.breakEndsAt = null;
     broadcastRoom();
   });
 
   socket.on('take_break', ({ memberId }) => {
     const m = rooms[ROOM].members[memberId];
-    if (!m || m.status !== 'STUDYING') return; // rule: break only while studying
+    if (!m || m.status !== 'STUDYING') return;
+
+    // ← NEW: close the open segment and bank it
+    m.accumulatedMs += Date.now() - m.studyStartedAt;
+    m.studyStartedAt = null;
+
     m.status = 'ON_BREAK';
-    m.breakEndsAt = Date.now() + 10 * 60 * 1000; // fixed 10-min break for the spike
+    m.breakEndsAt = Date.now() + 10 * 60 * 1000; // change to 10*1000 to test fast
     broadcastRoom();
   });
 
   socket.on('set_idle', ({ memberId }) => {
     const m = rooms[ROOM].members[memberId];
     if (!m) return;
+
+    // ← NEW: "Set Idle" acts as End Session — bank the final segment
+    if (m.status === 'STUDYING') {
+      m.accumulatedMs += Date.now() - m.studyStartedAt;
+    }
     m.status = 'IDLE';
     m.studyStartedAt = null;
     m.breakEndsAt = null;
+    // accumulatedMs is kept on purpose → UI can show "last session total"
     broadcastRoom();
   });
 
@@ -93,15 +104,11 @@ io.on('connection', (socket) => {
     const memberId = socketToMember.get(socket.id);
     socketToMember.delete(socket.id);
     if (!memberId) return;
-
-    // If this member already reconnected with a new socket (page refresh),
-    // this disconnect is stale — ignore it.
     if (memberSockets.get(memberId) !== socket.id) return;
-
     memberSockets.delete(memberId);
     const m = rooms[ROOM].members[memberId];
     if (m) {
-      m.connected = false; // status is kept underneath, like ⚫ Rohan in the spec
+      m.connected = false;
       broadcastRoom();
     }
   });
