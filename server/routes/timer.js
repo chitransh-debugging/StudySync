@@ -59,13 +59,14 @@ async function buildState(userId) {
   // Banked time + (if studying right now) the running segment so far
   const elapsedMs = closedMs + (openSegment ? now - new Date(openSegment.started_at).getTime() : 0);
 
-  return {
+   return {
     id: session.id,
     state,
     elapsed_seconds: Math.floor(elapsedMs / 1000),
     started_at: session.started_at,
     break_ends_at: session.break_ends_at,
     segment_count: segments.rows.length,
+    server_now: new Date().toISOString(),
   };
 }
 
@@ -140,7 +141,8 @@ router.post('/break', async (req, res) => {
   }
 });
 
-// POST /api/timer/resume — allowed only once the break is over (locked spec)
+// POST /api/timer/resume — skips the rest of a break, or ends Break-Over.
+// (Auto-resume at break end stays forbidden — a human must click.)
 router.post('/resume', async (req, res) => {
   try {
     const session = await getActiveSession(req.userId);
@@ -149,9 +151,6 @@ router.post('/resume', async (req, res) => {
     }
     if (!session.break_ends_at) {
       return res.status(400).json({ error: 'You are not on a break' });
-    }
-    if (new Date(session.break_ends_at).getTime() > Date.now()) {
-      return res.status(400).json({ error: 'Break is not over yet' });
     }
     await pool.query(`UPDATE study_sessions SET break_ends_at = NULL WHERE id = $1`, [session.id]);
     await pool.query(
@@ -164,7 +163,6 @@ router.post('/resume', async (req, res) => {
     res.status(500).json({ error: 'Something went wrong' });
   }
 });
-
 // POST /api/timer/end
 router.post('/end', async (req, res) => {
   try {
