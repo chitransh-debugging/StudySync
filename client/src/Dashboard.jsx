@@ -26,6 +26,12 @@ function fmt(totalSeconds) {
   return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
 }
 
+function fmtShort(totalSeconds) {
+  const m = Math.round(Math.max(0, totalSeconds) / 60);
+  const h = Math.floor(m / 60);
+  return h > 0 ? `${h}h${String(m % 60).padStart(2, '0')}` : `${m}m`;
+}
+
 const panel = { border: '1px solid #ddd', borderRadius: 12, padding: 20, marginBottom: 24, textAlign: 'center' };
 const clock = { fontSize: 48, fontVariantNumeric: 'tabular-nums', margin: '12px 0', fontWeight: 600 };
 const endBtn = { padding: '8px 18px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' };
@@ -36,12 +42,14 @@ export default function Dashboard({ user, onLogout }) {
   const [newTask, setNewTask] = useState('');
   const [error, setError] = useState('');
   const [summary, setSummary] = useState('');
+  const [daily, setDaily] = useState([]);
+  const [recent, setRecent] = useState([]);
 
-  const [session, setSession] = useState(null); // last snapshot from the server
-  const [snapAt, setSnapAt] = useState(0);      // client Date.now() when it arrived
-  const [now, setNow] = useState(Date.now());   // ticking display clock
-  const offsetRef = useRef(0);                  // server clock − client clock (ms)
-const prevSessionRef = useRef(null); // last snapshot the poll saw
+  const [session, setSession] = useState(null);
+  const [snapAt, setSnapAt] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const offsetRef = useRef(0);
+  const prevSessionRef = useRef(null);
 
   const loadTasks = useCallback(async () => {
     try {
@@ -52,7 +60,19 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
     }
   }, []);
 
-  // Store a new server snapshot + the clock offset it implies
+  const loadStats = useCallback(async () => {
+    try {
+      const [d, s] = await Promise.all([
+        apiCall('/api/stats/daily?days=7'),
+        apiCall('/api/stats/sessions?limit=7'),
+      ]);
+      setDaily(d.days);
+      setRecent(s.sessions);
+    } catch (err) {
+      setError(err.message);
+    }
+  }, []);
+
   function accept(snap) {
     if (snap && snap.server_now) {
       offsetRef.current = Date.parse(snap.server_now) - Date.now();
@@ -67,10 +87,8 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
       const data = await apiCall('/api/timer/current');
       const t1 = Date.now();
       if (data.session && data.session.server_now) {
-        // midpoint of the round trip ≈ when the server read its clock
         offsetRef.current = Date.parse(data.session.server_now) - (t0 + t1) / 2;
       }
-      // If the session we were just watching vanished, the sweeper saved it.
       const prev = prevSessionRef.current;
       if (prev && !data.session) {
         try {
@@ -78,6 +96,7 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
           const last = s.sessions[0];
           if (last && last.id === prev.id && last.status === 'ENDED') {
             setSummary(`💾 Auto-saved while you were away — ${fmt(last.seconds)} recorded.`);
+            loadStats();
           }
         } catch { /* never let a nicety break the poll */ }
       }
@@ -88,27 +107,25 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
     } catch (err) {
       setError(err.message);
     }
-  }, []);
+  }, [loadStats]);
 
   useEffect(() => {
     loadTasks();
     fetchTimer();
-  }, [loadTasks, fetchTimer]);
+    loadStats();
+  }, [loadTasks, fetchTimer, loadStats]);
 
-  // display clock — 4 ticks per second, just re-rendering, never counting
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
   }, []);
 
-  // safety-net sync with the server every 30s
   useEffect(() => {
     const id = setInterval(fetchTimer, 30000);
     return () => clearInterval(id);
   }, [fetchTimer]);
 
-  // ---------- derive everything we display from the snapshot ----------
-  const serverNow = now + offsetRef.current; // "what time does the server think it is?"
+  const serverNow = now + offsetRef.current;
   let view = 'OFFLINE';
   let elapsed = 0;
   let breakLeft = 0;
@@ -118,16 +135,13 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
     view = session.state;
     if (session.break_ends_at) {
       breakLeft = (Date.parse(session.break_ends_at) - serverNow) / 1000;
-      if (view === 'ON_BREAK' && breakLeft <= 0) view = 'BREAK_OVER'; // ⚪ flips locally
+      if (view === 'ON_BREAK' && breakLeft <= 0) view = 'BREAK_OVER';
     }
     if (view === 'STUDYING') {
-      // delta between two client-clock readings — offset cancels out,
-      // so this is exact even if the two clocks disagree
       elapsed += Math.max(0, (now - snapAt) / 1000);
     }
   }
 
-  // ---------- actions ----------
   async function startStudy() {
     try {
       setError(''); setSummary('');
@@ -153,8 +167,10 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
     try {
       setError('');
       const data = await apiCall('/api/timer/end', { method: 'POST' });
+      prevSessionRef.current = null;
       setSession(null);
       setSummary(`✅ Session saved — ${fmt(data.total_seconds)} of study recorded (breaks not counted).`);
+      loadStats();
     } catch (err) { setError(err.message); fetchTimer(); }
   }
 
@@ -209,7 +225,6 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
             <button onClick={startStudy} style={goBtn}>▶ Start studying</button>
           </>
         )}
-
         {view === 'STUDYING' && (
           <>
             <h2 style={{ margin: 0 }}>🟢 Studying</h2>
@@ -229,7 +244,6 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
             <button onClick={endStudy} style={endBtn}>■ End session</button>
           </>
         )}
-
         {view === 'ON_BREAK' && (
           <>
             <h2 style={{ margin: 0 }}>🟡 On break</h2>
@@ -246,7 +260,6 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
             </div>
           </>
         )}
-
         {view === 'BREAK_OVER' && (
           <>
             <h2 style={{ margin: 0 }}>⚪ Break over</h2>
@@ -265,30 +278,82 @@ const prevSessionRef = useRef(null); // last snapshot the poll saw
       {error && <p style={{ color: 'red' }}>⚠ {error}</p>}
       {summary && <p style={{ color: '#15803d', fontWeight: 600 }}>{summary}</p>}
 
+      <section style={{ marginBottom: 24 }}>
+        <h2>📈 This week</h2>
+        <WeekStrip daily={daily} />
+        <h2 style={{ marginTop: 24 }}>🕘 Recent sessions</h2>
+        {recent.length === 0 && <p style={{ color: '#888' }}>No sessions yet.</p>}
+        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+          {recent.map((s) => (
+            <li key={s.id} style={{ padding: '6px 0', borderBottom: '1px solid #eee', color: '#333' }}>
+              {s.day} · <b>{fmtShort(s.seconds)}</b> · {s.segment_count} segment{s.segment_count === 1 ? '' : 's'}
+              {s.status === 'ACTIVE' && <span style={{ color: '#16a34a' }}> · 🟢 running now</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section>
         <h2>✅ Tasks</h2>
         <form onSubmit={addTask} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-          <input
-            value={newTask}
-            onChange={(e) => setNewTask(e.target.value)}
-            placeholder="Add a task…"
-            style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ccc' }}
-          />
+          <input value={newTask} onChange={(e) => setNewTask(e.target.value)} placeholder="Add a task…"
+            style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ccc' }} />
           <button type="submit" style={{ padding: '10px 18px', borderRadius: 8, border: '1px solid #ccc', cursor: 'pointer' }}>Add</button>
         </form>
-
         {tasks.length === 0 && <p style={{ color: '#888' }}>Nothing here yet — add your first task.</p>}
-
         {pending.length > 0 && <h3 style={{ color: '#555' }}>To do</h3>}
         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {pending.map((t) => <TaskRow key={t.id} t={t} onToggle={toggleTask} onDelete={deleteTask} />)}
         </ul>
-
         {done.length > 0 && <h3 style={{ color: '#555' }}>Done</h3>}
         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {done.map((t) => <TaskRow key={t.id} t={t} onToggle={toggleTask} onDelete={deleteTask} />)}
         </ul>
       </section>
+    </div>
+  );
+}
+
+function WeekStrip({ daily }) {
+  const map = {};
+  for (const d of daily) map[d.day] = Number(d.seconds);
+  const t = new Date();
+  const cols = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    cols.push({
+      key,
+      secs: map[key] || 0,
+      label: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()],
+      today: i === 0,
+    });
+  }
+  const max = Math.max(1500, ...cols.map((c) => c.secs)); // 25-min floor: a streak day is never a sliver
+  const todaySecs = cols[6].secs;
+  return (
+    <div>
+      <p style={{ margin: '4px 0 10px', color: '#333' }}>
+        Today: <b>{fmtShort(todaySecs)}</b>{todaySecs >= 1500 ? ' — streak day 🔥' : ''}
+      </p>
+      <div style={{ display: 'flex', gap: 8 }}>
+        {cols.map((c) => (
+          <div key={c.key} style={{ flex: 1, textAlign: 'center' }}>
+            <div style={{ fontSize: 11, color: '#666', height: 16 }}>{c.secs > 0 ? fmtShort(c.secs) : ''}</div>
+            <div style={{ height: 96, display: 'flex', alignItems: 'flex-end' }}>
+              <div style={{
+                width: '100%',
+                height: c.secs > 0 ? `${Math.max(4, Math.round((c.secs / max) * 100))}%` : 2,
+                background: c.today ? '#16a34a' : '#86efac',
+                borderRadius: 4,
+              }} />
+            </div>
+            <div style={{ fontSize: 12, color: c.today ? '#16a34a' : '#999', fontWeight: c.today ? 700 : 400 }}>
+              {c.today ? 'Today' : c.label}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
