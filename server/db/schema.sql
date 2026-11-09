@@ -55,7 +55,8 @@ CREATE TABLE study_sessions (
   ended_at TIMESTAMPTZ,
   status TEXT NOT NULL DEFAULT 'ACTIVE'
     CHECK (status IN ('ACTIVE', 'ENDED')),
-  break_ends_at TIMESTAMPTZ
+    break_ends_at TIMESTAMPTZ,
+  last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE study_segments (

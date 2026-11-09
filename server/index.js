@@ -13,8 +13,10 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/timer', require('./routes/timer'));
+app.use('/api/stats', require('./routes/stats'));
 
 const PORT = process.env.PORT || 5000;
+require('./sweeper').start(); // background janitor: auto-saves abandoned sessions
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });

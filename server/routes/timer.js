@@ -19,6 +19,13 @@ async function getActiveSession(userId) {
   );
   return result.rows[0] || null;
 }
+// Heartbeat: any authenticated timer call proves "someone is at this page."
+async function touch(sessionId) {
+  await pool.query(
+    `UPDATE study_sessions SET last_seen_at = now() WHERE id = $1`,
+    [sessionId]
+  );
+}
 
 // Derive the live state from the rows. There is no "state" column —
 // STUDYING / ON_BREAK / BREAK_OVER / OFFLINE are conclusions, not storage.
@@ -75,6 +82,8 @@ async function buildState(userId) {
 // GET /api/timer/current — what the client calls on page load / refresh
 router.get('/current', async (req, res) => {
   try {
+    const existing = await getActiveSession(req.userId);
+    if (existing) await touch(existing.id);
     res.json({ session: await buildState(req.userId) });
   } catch (err) {
     console.error(err);
@@ -124,6 +133,7 @@ router.post('/break', async (req, res) => {
     if (session.break_ends_at) {
       return res.status(400).json({ error: 'You are already on a break' });
     }
+    await touch(session.id);
     // Close the open segment — study time stops HERE. The break becomes a gap.
     await pool.query(
       `UPDATE study_segments SET ended_at = now() WHERE session_id = $1 AND ended_at IS NULL`,
@@ -152,6 +162,7 @@ router.post('/resume', async (req, res) => {
     if (!session.break_ends_at) {
       return res.status(400).json({ error: 'You are not on a break' });
     }
+    await touch(session.id);
     await pool.query(`UPDATE study_sessions SET break_ends_at = NULL WHERE id = $1`, [session.id]);
     await pool.query(
       `INSERT INTO study_segments (session_id, started_at) VALUES ($1, now())`,

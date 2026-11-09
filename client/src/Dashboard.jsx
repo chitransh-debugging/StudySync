@@ -41,6 +41,7 @@ export default function Dashboard({ user, onLogout }) {
   const [snapAt, setSnapAt] = useState(0);      // client Date.now() when it arrived
   const [now, setNow] = useState(Date.now());   // ticking display clock
   const offsetRef = useRef(0);                  // server clock − client clock (ms)
+const prevSessionRef = useRef(null); // last snapshot the poll saw
 
   const loadTasks = useCallback(async () => {
     try {
@@ -69,6 +70,18 @@ export default function Dashboard({ user, onLogout }) {
         // midpoint of the round trip ≈ when the server read its clock
         offsetRef.current = Date.parse(data.session.server_now) - (t0 + t1) / 2;
       }
+      // If the session we were just watching vanished, the sweeper saved it.
+      const prev = prevSessionRef.current;
+      if (prev && !data.session) {
+        try {
+          const s = await apiCall('/api/stats/sessions?limit=1');
+          const last = s.sessions[0];
+          if (last && last.id === prev.id && last.status === 'ENDED') {
+            setSummary(`💾 Auto-saved while you were away — ${fmt(last.seconds)} recorded.`);
+          }
+        } catch { /* never let a nicety break the poll */ }
+      }
+      prevSessionRef.current = data.session;
       setSession(data.session);
       setSnapAt(t1);
       setError('');
