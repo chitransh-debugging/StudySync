@@ -14,6 +14,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/timer', require('./routes/timer'));
 app.use('/api/stats', require('./routes/stats'));
+app.use('/api/rooms', require('./routes/rooms'));
 
 const PORT = process.env.PORT || 5000;
 require('./sweeper').start(); // background janitor: auto-saves abandoned sessions
