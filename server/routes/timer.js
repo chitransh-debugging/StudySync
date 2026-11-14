@@ -211,3 +211,4 @@ router.post('/end', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.buildState = buildState; // sockets reuse the state machine — no duplicated SQL
