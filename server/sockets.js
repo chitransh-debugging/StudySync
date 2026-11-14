@@ -41,7 +41,7 @@ module.exports = function sockets(io) {
   io.use((socket, next) => {
     try {
       const payload = jwt.verify(socket.handshake.auth?.token || '', process.env.JWT_SECRET);
-      socket.userId = payload.id; // same claim the auth middleware reads
+     socket.userId = payload.userId; // same claim the auth middleware reads // same claim the auth middleware reads
       next();
     } catch {
       next(new Error('Not logged in'));
