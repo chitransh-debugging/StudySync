@@ -1,3 +1,4 @@
+
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 const BASE = 'http://localhost:5000';
@@ -37,13 +38,16 @@ const clock = { fontSize: 48, fontVariantNumeric: 'tabular-nums', margin: '12px 
 const endBtn = { padding: '8px 18px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' };
 const goBtn = { fontSize: 17, padding: '11px 26px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' };
 
-export default function Dashboard({ user, onLogout }) {
+export default function Dashboard({ user, onLogout, onOpenRoom }) {
   const [tasks, setTasks] = useState([]);
   const [newTask, setNewTask] = useState('');
   const [error, setError] = useState('');
   const [summary, setSummary] = useState('');
   const [daily, setDaily] = useState([]);
   const [recent, setRecent] = useState([]);
+  const [rooms, setRooms] = useState([]);
+const [newRoom, setNewRoom] = useState('');
+const [joinCode, setJoinCode] = useState('');
 
   const [session, setSession] = useState(null);
   const [snapAt, setSnapAt] = useState(0);
@@ -72,6 +76,12 @@ export default function Dashboard({ user, onLogout }) {
       setError(err.message);
     }
   }, []);
+  const loadRooms = useCallback(async () => {
+  try {
+    const data = await apiCall('/api/rooms');
+    setRooms(data.rooms);
+  } catch { /* background list — ignore */ }
+}, []);
 
   function accept(snap) {
     if (snap && snap.server_now) {
@@ -109,11 +119,12 @@ export default function Dashboard({ user, onLogout }) {
     }
   }, [loadStats]);
 
-  useEffect(() => {
-    loadTasks();
-    fetchTimer();
-    loadStats();
-  }, [loadTasks, fetchTimer, loadStats]);
+useEffect(() => {
+  loadTasks();
+  fetchTimer();
+  loadStats();
+  loadRooms();
+}, [loadTasks, fetchTimer, loadStats, loadRooms]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -205,6 +216,27 @@ export default function Dashboard({ user, onLogout }) {
     } catch (err) { setError(err.message); }
   }
 
+  const createRoom = async (e) => {
+  e.preventDefault();
+  if (!newRoom.trim()) return;
+  try {
+    await apiCall('/api/rooms', { method: 'POST', body: { name: newRoom.trim() } });
+    setNewRoom('');
+    await loadRooms();
+  } catch (err) { alert(err.message); }
+};
+
+const joinRoom = async (e) => {
+  e.preventDefault();
+  if (!joinCode.trim()) return;
+  try {
+    await apiCall('/api/rooms/join', { method: 'POST', body: { code: joinCode.trim().toUpperCase() } });
+    setJoinCode('');
+    await loadRooms();
+  } catch (err) { alert(err.message); }
+};
+  
+
   const pending = tasks.filter((t) => t.status === 'PENDING');
   const done = tasks.filter((t) => t.status === 'DONE');
 
@@ -292,6 +324,45 @@ export default function Dashboard({ user, onLogout }) {
           ))}
         </ul>
       </section>
+
+      <section style={{ marginBottom: 24 }}>
+  <h2>🏠 Study rooms</h2>
+
+  {rooms.length === 0 && (
+    <p style={{ color: '#888' }}>
+      No rooms yet — create one or join with a code.
+    </p>
+  )}
+
+  <ul style={{ listStyle: 'none', padding: 0 }}>
+    {rooms.map((r) => (
+      <li key={r.id} style={{ marginBottom: 6 }}>
+        <strong>{r.name}</strong> · code {r.code} · {r.member_count} member{r.member_count === 1 ? '' : 's'}{' '}
+        <button onClick={() => onOpenRoom(r.id)}>Open →</button>
+      </li>
+    ))}
+  </ul>
+
+  <form onSubmit={createRoom} style={{ marginTop: 8 }}>
+    <input
+      value={newRoom}
+      onChange={(e) => setNewRoom(e.target.value)}
+      placeholder="New room name"
+      maxLength={60}
+    />{' '}
+    <button type="submit">Create room</button>
+  </form>
+
+  <form onSubmit={joinRoom} style={{ marginTop: 8 }}>
+    <input
+      value={joinCode}
+      onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+      placeholder="Join code e.g. 4HBAGV"
+      maxLength={6}
+    />{' '}
+    <button type="submit">Join</button>
+  </form>
+</section>
 
       <section>
         <h2>✅ Tasks</h2>

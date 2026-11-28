@@ -8,27 +8,65 @@ const { buildState } = require('./routes/timer');
 const REBROADCAST_MS = 30000; // safety net: sweeps & drift become visible here too
 
 async function roomState(roomId) {
-  const room = await pool.query(`SELECT id, name, code FROM rooms WHERE id = $1`, [roomId]);
+  const room = await pool.query('SELECT id, name, code FROM rooms WHERE id = $1', [roomId]);
   if (room.rowCount === 0) return null;
+
+  const tasks = await pool.query(
+    'SELECT id, title, status FROM tasks WHERE room_id = $1 ORDER BY created_at',
+    [roomId]
+  );
+
   const members = await pool.query(
     `SELECT u.id, u.name
-       FROM room_members m JOIN users u ON u.id = m.user_id
+       FROM room_members m
+       JOIN users u ON u.id = m.user_id
       WHERE m.room_id = $1
       ORDER BY u.name`,
     [roomId]
   );
-  const list = [];
+
+  // today's seconds per member — same rule as /api/stats/daily: a session belongs
+  // to the local day it STARTED in; the open segment counts "so far"
+  const ids = members.rows.map((m) => m.id);
+  const todayMap = {};
+  if (ids.length > 0) {
+    const today = await pool.query(
+      `SELECT s.user_id,
+              COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(g.ended_at, now()) - g.started_at))), 0) AS secs
+         FROM study_sessions s
+         JOIN users u ON u.id = s.user_id
+         JOIN study_segments g ON g.session_id = s.id
+        WHERE s.user_id = ANY($1::int[])
+          AND (s.started_at AT TIME ZONE u.timezone)::date
+            = (now()      AT TIME ZONE u.timezone)::date
+        GROUP BY s.user_id`,
+      [ids]
+    );
+    for (const row of today.rows) {
+      todayMap[row.user_id] = Number(row.secs);
+    }
+  }
+
+  const memberStates = [];
   for (const m of members.rows) {
-    const s = await buildState(m.id); // null → no ACTIVE session → OFFLINE
-    list.push({
+    const st = await buildState(m.id);
+    memberStates.push({
       user_id: m.id,
       name: m.name,
-      state: s ? s.state : 'OFFLINE',
-      elapsed_seconds: s ? s.elapsed_seconds : 0,
-      segment_count: s ? s.segment_count : 0,
+      state: st ? st.state : 'OFFLINE',
+      elapsed_seconds: st ? st.elapsed_seconds : 0,
+      segment_count: st ? st.segment_count : 0,
+      break_ends_at: st ? st.break_ends_at : null,
+      today_seconds: todayMap[m.id] || 0,
     });
   }
-  return { room: room.rows[0], members: list };
+
+  return {
+    room: room.rows[0],
+    tasks: tasks.rows,
+    members: memberStates,
+    server_now: new Date().toISOString(),
+  };
 }
 
 async function broadcastRoom(io, roomId) {
@@ -49,10 +87,14 @@ module.exports = function sockets(io) {
   });
 
   io.on('connection', (socket) => {
-    const guard = (fn) => async (payload) => {
-      try { await fn(payload); }
-      catch (e) { console.error('[room]', e.message); socket.emit('room_error', { error: 'Something went wrong' }); }
-    };
+const guard = (fn) => async (payload) => {
+  try {
+    await fn(payload);
+  } catch (err) {
+    console.error('[socket]', err);
+    socket.emit('room_error', { error: 'Something went wrong' });
+  }
+};
 
     socket.on('join_room', guard(async ({ roomId } = {}) => {
       const id = Number(roomId);

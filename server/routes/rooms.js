@@ -89,3 +89,88 @@ router.get('/', async (req, res) => {
 });
 
 module.exports = router;
+// ---------- shared room tasks (Part 3) ----------
+
+// 403 unless the logged-in user is a member of room :id. Returns the numeric id, or null after sending the error.
+async function assertMember(req, res, roomId) {
+  const id = Number(roomId);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: 'Invalid room id' });
+    return null;
+  }
+  const member = await pool.query(
+    'SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2',
+    [id, req.userId]
+  );
+  if (member.rowCount === 0) {
+    res.status(403).json({ error: 'You are not a member of this room' });
+    return null;
+  }
+  return id;
+}
+
+// GET /api/rooms/:id/tasks
+router.get('/:id/tasks', async (req, res) => {
+  try {
+    const id = await assertMember(req, res, req.params.id);
+    if (!id) return;
+    const tasks = await pool.query(
+      'SELECT id, title, status, created_at FROM tasks WHERE room_id = $1 ORDER BY created_at',
+      [id]
+    );
+    res.json({ tasks: tasks.rows });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+});
+
+// POST /api/rooms/:id/tasks — any member can add
+router.post('/:id/tasks', async (req, res) => {
+  try {
+    const id = await assertMember(req, res, req.params.id);
+    if (!id) return;
+    const title = (req.body && req.body.title ? String(req.body.title) : '').trim();
+    if (!title || title.length > 120) {
+      return res.status(400).json({ error: 'Title is required (max 120 characters)' });
+    }
+    const created = await pool.query(
+      `INSERT INTO tasks (user_id, room_id, title, status)
+       VALUES ($1, $2, $3, 'PENDING')
+       RETURNING id, title, status, created_at`,
+      [req.userId, id, title]
+    );
+    res.status(201).json({ task: created.rows[0] });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+});
+
+// PATCH /api/rooms/:id/tasks/:taskId — any member can toggle PENDING <-> DONE
+router.patch('/:id/tasks/:taskId', async (req, res) => {
+  try {
+    const id = await assertMember(req, res, req.params.id);
+    if (!id) return;
+    const taskId = Number(req.params.taskId);
+    if (!Number.isInteger(taskId) || taskId <= 0) {
+      return res.status(400).json({ error: 'Invalid task id' });
+    }
+    const current = await pool.query(
+      'SELECT status FROM tasks WHERE id = $1 AND room_id = $2',
+      [taskId, id]
+    );
+    if (current.rowCount === 0) {
+      return res.status(404).json({ error: 'Task not found' });
+    }
+    const next = current.rows[0].status === 'DONE' ? 'PENDING' : 'DONE';
+    const updated = await pool.query(
+      'UPDATE tasks SET status = $1 WHERE id = $2 RETURNING id, title, status',
+      [next, taskId]
+    );
+    res.json({ task: updated.rows[0] });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+});
