@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
+
 const BASE = 'http://localhost:5000';
 const DOT = { STUDYING: '🟢', ON_BREAK: '🟡', BREAK_OVER: '⚪', OFFLINE: '⚫' };
 const BREAK_OPTIONS = [5, 10, 15, 30];
@@ -142,6 +143,9 @@ export default function Room({ user, roomId, onBack, onLogout }) {
       setError(err.message);
       return;
     }
+    if (path === '/api/timer/start' || path === '/api/timer/resume') {
+      try { await apiCall(`/api/rooms/${roomId}/attach`, { method: 'POST' }); } catch { /* attribution only */ }
+    }
     await refreshMine();
     sync();
   };
@@ -169,6 +173,35 @@ export default function Room({ user, roomId, onBack, onLogout }) {
     try {
       await apiCall(`/api/rooms/${roomId}/tasks/${taskId}`, { method: 'PATCH' });
       setError('');
+      sync();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+    const removeTask = async (taskId) => {
+    try {
+      await apiCall(`/api/rooms/${roomId}/tasks/${taskId}`, { method: 'DELETE' });
+      setError('');
+      sync();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const leaveRoom = async () => {
+    try {
+      await apiCall(`/api/rooms/${roomId}/members`, { method: 'DELETE' });
+      onBack(); // dashboard remounts with a fresh list
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const moveSessionHere = async () => {
+    try {
+      await apiCall(`/api/rooms/${roomId}/attach`, { method: 'POST' });
+      setError('');
+      await refreshMine();
       sync();
     } catch (err) {
       setError(err.message);
@@ -211,6 +244,7 @@ export default function Room({ user, roomId, onBack, onLogout }) {
           <p>
             Room code: <strong style={{ fontSize: 20 }}>{room.code}</strong>{' '}
             <button onClick={copyCode}>{copied ? 'Copied!' : 'Copy code'}</button>
+           <button onClick={leaveRoom}>Leave room</button>
           </p>
           <p style={{ color: '#666' }}>Share this code — friends join it from their Dashboard.</p>
         </section>
@@ -243,6 +277,12 @@ export default function Room({ user, roomId, onBack, onLogout }) {
 
       <section style={{ marginTop: 16 }}>
         <h3>My timer</h3>
+                {mine && String(mine.room_id || '') !== String(roomId) && (
+          <p style={{ color: '#b45309' }}>
+            Your running session started outside this room.{' '}
+            <button onClick={moveSessionHere}>Move it here</button>
+          </p>
+        )}
         {st === 'OFFLINE' && (
           <div>
             <p>⚫ Not studying — start when ready. Your time counts the same everywhere.</p>
@@ -308,6 +348,8 @@ export default function Room({ user, roomId, onBack, onLogout }) {
                 />{' '}
                 {t.title}
               </label>
+                            <button onClick={() => removeTask(t.id)} title="Remove task"
+                style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#999' }}>✕</button>
             </li>
           ))}
         </ul>

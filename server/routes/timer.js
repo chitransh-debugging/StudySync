@@ -12,7 +12,7 @@ const BREAK_OPTIONS = [5, 10, 15, 30];
 
 async function getActiveSession(userId) {
   const result = await pool.query(
-    `SELECT id, started_at, break_ends_at
+    `SELECT id,room_id, started_at, break_ends_at
        FROM study_sessions
       WHERE user_id = $1 AND status = 'ACTIVE'`,
     [userId]
@@ -66,8 +66,9 @@ async function buildState(userId) {
   // Banked time + (if studying right now) the running segment so far
   const elapsedMs = closedMs + (openSegment ? now - new Date(openSegment.started_at).getTime() : 0);
 
-   return {
+return {
     id: session.id,
+    room_id: session.room_id || null,
     state,
     elapsed_seconds: Math.floor(elapsedMs / 1000),
     started_at: session.started_at,

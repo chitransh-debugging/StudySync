@@ -88,6 +88,79 @@ router.get('/', async (req, res) => {
   }
 });
 
+// DELETE /api/rooms/:id/members — leave this room
+router.delete('/:id/members', async (req, res) => {
+  try {
+    const id = await assertMember(req, res, req.params.id);
+    if (!id) return;
+    const gone = await pool.query(
+      'DELETE FROM room_members WHERE room_id = $1 AND user_id = $2',
+      [id, req.userId]
+    );
+    if (gone.rowCount === 0) {
+      return res.status(404).json({ error: 'You are not a member of this room' });
+    }
+    const left = await pool.query(
+      'SELECT COUNT(*)::int AS n FROM room_members WHERE room_id = $1',
+      [id]
+    );
+    const isEmpty = left.rows[0].n === 0;
+    if (isEmpty) {
+      // last one out: purge the empty shell, keep every user's history
+      await pool.query('UPDATE study_sessions SET room_id = NULL WHERE room_id = $1', [id]);
+      await pool.query('DELETE FROM tasks WHERE room_id = $1', [id]);
+      await pool.query('DELETE FROM rooms WHERE id = $1', [id]);
+    }
+    res.json({ left: true, room_deleted: isEmpty });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+});
+
+// POST /api/rooms/:id/attach — move my ACTIVE solo session into this room (one UPDATE)
+router.post('/:id/attach', async (req, res) => {
+  try {
+    const id = await assertMember(req, res, req.params.id);
+    if (!id) return;
+    const moved = await pool.query(
+      `UPDATE study_sessions SET room_id = $1
+       WHERE user_id = $2 AND status = 'ACTIVE'
+       RETURNING id, room_id`,
+      [id, req.userId]
+    );
+    if (moved.rowCount === 0) {
+      return res.status(404).json({ error: 'No active session to move' });
+    }
+    res.json({ session: moved.rows[0] });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+});
+
+// DELETE /api/rooms/:id/tasks/:taskId — any member can remove a shared task
+router.delete('/:id/tasks/:taskId', async (req, res) => {
+  try {
+    const id = await assertMember(req, res, req.params.id);
+    if (!id) return;
+    const taskId = Number(req.params.taskId);
+    if (!Number.isInteger(taskId) || taskId <= 0) {
+      return res.status(400).json({ error: 'Invalid task id' });
+    }
+    const gone = await pool.query(
+      'DELETE FROM tasks WHERE id = $1 AND room_id = $2',
+      [taskId, id]
+    );
+    if (gone.rowCount === 0) {
+      return res.status(404).json({ error: 'Task not found' });
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+});
 module.exports = router;
 // ---------- shared room tasks (Part 3) ----------
 
