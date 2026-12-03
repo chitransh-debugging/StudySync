@@ -48,6 +48,7 @@ export default function Dashboard({ user, onLogout, onOpenRoom }) {
   const [rooms, setRooms] = useState([]);
 const [newRoom, setNewRoom] = useState('');
 const [joinCode, setJoinCode] = useState('');
+const [streak, setStreak] = useState(null);
 
   const [session, setSession] = useState(null);
   const [snapAt, setSnapAt] = useState(0);
@@ -66,12 +67,14 @@ const [joinCode, setJoinCode] = useState('');
 
   const loadStats = useCallback(async () => {
     try {
-      const [d, s] = await Promise.all([
+      const [d, s, k] = await Promise.all([
         apiCall('/api/stats/daily?days=7'),
         apiCall('/api/stats/sessions?limit=7'),
+        apiCall('/api/stats/streaks'),
       ]);
       setDaily(d.days);
       setRecent(s.sessions);
+      setStreak(k);
     } catch (err) {
       setError(err.message);
     }
@@ -312,6 +315,19 @@ const joinRoom = async (e) => {
 
       <section style={{ marginBottom: 24 }}>
         <h2>📈 This week</h2>
+                {streak && streak.current_streak > 0 && (
+          <p style={{ margin: '4px 0', fontWeight: 600, color: '#b45309' }}>
+            🔥 {streak.current_streak}-day streak · best {streak.longest_streak}
+            {streak.needed_seconds > 0
+              ? ` — ${fmtShort(streak.needed_seconds)} today keeps it alive`
+              : ' — today counted ✓'}
+          </p>
+        )}
+        {streak && streak.current_streak === 0 && (
+          <p style={{ margin: '4px 0', color: '#666' }}>
+            No streak yet — {fmtShort(streak.needed_seconds)} of study today starts one 🔥
+          </p>
+        )}
         <WeekStrip daily={daily} />
         <h2 style={{ marginTop: 24 }}>🕘 Recent sessions</h2>
         {recent.length === 0 && <p style={{ color: '#888' }}>No sessions yet.</p>}
