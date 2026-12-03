@@ -1,0 +1,21 @@
+BEGIN;
+
+DELETE FROM tasks
+WHERE room_id IN (
+  SELECT id FROM rooms
+  WHERE code IN ('4BAMBR','TCRQFE','E8RA7S','EZTH78','579KR7','N66ZJ8')
+);
+
+DELETE FROM room_members
+WHERE room_id IN (
+  SELECT id FROM rooms
+  WHERE code IN ('4BAMBR','TCRQFE','E8RA7S','EZTH78','579KR7','N66ZJ8')
+);
+
+DELETE FROM rooms
+WHERE code IN ('4BAMBR','TCRQFE','E8RA7S','EZTH78','579KR7','N66ZJ8');
+
+DELETE FROM tasks
+WHERE room_id IS NULL AND title IN ('1 tasj', 'task');
+
+COMMIT;

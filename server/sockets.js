@@ -35,7 +35,7 @@ async function roomState(roomId) {
               COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(g.ended_at, now()) - g.started_at))), 0) AS secs
          FROM study_sessions s
          JOIN users u ON u.id = s.user_id
-         JOIN study_segments g ON g.session_id = s.id
+         LEFT JOIN study_segments g ON g.session_id = s.id
         WHERE s.user_id = ANY($1::int[])
           AND (s.started_at AT TIME ZONE u.timezone)::date
             = (now()      AT TIME ZONE u.timezone)::date

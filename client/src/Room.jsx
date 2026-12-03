@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
 
-const BASE = 'http://localhost:5000';
+const BASE = import.meta.env.DEV ? 'http://localhost:5000' : '';
 const DOT = { STUDYING: '🟢', ON_BREAK: '🟡', BREAK_OVER: '⚪', OFFLINE: '⚫' };
 const BREAK_OPTIONS = [5, 10, 15, 30];
 

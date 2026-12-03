@@ -1,4 +1,4 @@
-const BASE = 'http://localhost:5000';
+const BASE = import.meta.env.DEV ? 'http://localhost:5000' : '';
 
 export function getToken() {
   return localStorage.getItem('studysync_token');

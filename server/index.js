@@ -7,6 +7,7 @@ require('dotenv').config();
     process.exit(1);
   }
 });
+const path = require('path');
 
 const express = require('express');
 const cors = require('cors');
@@ -24,6 +25,8 @@ app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/timer', require('./routes/timer'));
 app.use('/api/stats', require('./routes/stats'));
 app.use('/api/rooms', require('./routes/rooms'));
+// Production: serve the built React app from this same origin
+app.use(express.static(path.join(__dirname, '..', 'client', 'dist')));
 
 require('./sweeper').start(); // background janitor: auto-saves abandoned sessions
 

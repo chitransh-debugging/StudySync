@@ -1,7 +1,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-const BASE = 'http://localhost:5000';
+const BASE = import.meta.env.DEV ? 'http://localhost:5000' : '';
 const BREAK_OPTIONS = [5, 10, 15, 30];
 
 async function apiCall(path, { method = 'GET', body } = {}) {
