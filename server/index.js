@@ -36,7 +36,12 @@ const { Server } = require('socket.io');
 
 const server = http.createServer(app); // sockets piggyback on the raw HTTP server
 const io = new Server(server, {
-  cors: { origin: 'http://localhost:5173', methods: ['GET', 'POST'] },
+   cors: {
+    origin: process.env.CORS_ORIGIN
+      ? process.env.CORS_ORIGIN.split(',')
+      : ['http://localhost:5173'],
+    methods: ['GET', 'POST'],
+  },
 });
 
 require('./sockets')(io); // room presence lives here
