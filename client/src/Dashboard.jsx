@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 const BASE = import.meta.env.DEV ? 'http://localhost:5000' : '';
@@ -33,11 +32,6 @@ function fmtShort(totalSeconds) {
   return h > 0 ? `${h}h${String(m % 60).padStart(2, '0')}` : `${m}m`;
 }
 
-const panel = { border: '1px solid #ddd', borderRadius: 12, padding: 20, marginBottom: 24, textAlign: 'center' };
-const clock = { fontSize: 48, fontVariantNumeric: 'tabular-nums', margin: '12px 0', fontWeight: 600 };
-const endBtn = { padding: '8px 18px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' };
-const goBtn = { fontSize: 17, padding: '11px 26px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' };
-
 export default function Dashboard({ user, onLogout, onOpenRoom }) {
   const [tasks, setTasks] = useState([]);
   const [newTask, setNewTask] = useState('');
@@ -46,10 +40,9 @@ export default function Dashboard({ user, onLogout, onOpenRoom }) {
   const [daily, setDaily] = useState([]);
   const [recent, setRecent] = useState([]);
   const [rooms, setRooms] = useState([]);
-const [newRoom, setNewRoom] = useState('');
-const [joinCode, setJoinCode] = useState('');
-const [streak, setStreak] = useState(null);
-
+  const [newRoom, setNewRoom] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  const [streak, setStreak] = useState(null);
   const [session, setSession] = useState(null);
   const [snapAt, setSnapAt] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -79,12 +72,13 @@ const [streak, setStreak] = useState(null);
       setError(err.message);
     }
   }, []);
+
   const loadRooms = useCallback(async () => {
-  try {
-    const data = await apiCall('/api/rooms');
-    setRooms(data.rooms);
-  } catch { /* background list — ignore */ }
-}, []);
+    try {
+      const data = await apiCall('/api/rooms');
+      setRooms(data.rooms);
+    } catch { /* background list — ignore */ }
+  }, []);
 
   function accept(snap) {
     if (snap && snap.server_now) {
@@ -108,7 +102,7 @@ const [streak, setStreak] = useState(null);
           const s = await apiCall('/api/stats/sessions?limit=1');
           const last = s.sessions[0];
           if (last && last.id === prev.id && last.status === 'ENDED') {
-            setSummary(`💾 Auto-saved while you were away — ${fmt(last.seconds)} recorded.`);
+            setSummary(`Auto-saved while you were away — ${fmt(last.seconds)} recorded.`);
             loadStats();
           }
         } catch { /* never let a nicety break the poll */ }
@@ -122,12 +116,12 @@ const [streak, setStreak] = useState(null);
     }
   }, [loadStats]);
 
-useEffect(() => {
-  loadTasks();
-  fetchTimer();
-  loadStats();
-  loadRooms();
-}, [loadTasks, fetchTimer, loadStats, loadRooms]);
+  useEffect(() => {
+    loadTasks();
+    fetchTimer();
+    loadStats();
+    loadRooms();
+  }, [loadTasks, fetchTimer, loadStats, loadRooms]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -183,7 +177,7 @@ useEffect(() => {
       const data = await apiCall('/api/timer/end', { method: 'POST' });
       prevSessionRef.current = null;
       setSession(null);
-      setSummary(`✅ Session saved — ${fmt(data.total_seconds)} of study recorded (breaks not counted).`);
+      setSummary(`Session saved — ${fmt(data.total_seconds)} of study recorded (breaks not counted).`);
       loadStats();
     } catch (err) { setError(err.message); fetchTimer(); }
   }
@@ -220,180 +214,165 @@ useEffect(() => {
   }
 
   const createRoom = async (e) => {
-  e.preventDefault();
-  if (!newRoom.trim()) return;
-  try {
-    await apiCall('/api/rooms', { method: 'POST', body: { name: newRoom.trim() } });
-    setNewRoom('');
-    await loadRooms();
-  } catch (err) { alert(err.message); }
-};
+    e.preventDefault();
+    if (!newRoom.trim()) return;
+    try {
+      await apiCall('/api/rooms', { method: 'POST', body: { name: newRoom.trim() } });
+      setNewRoom('');
+      await loadRooms();
+    } catch (err) { alert(err.message); }
+  };
 
-const joinRoom = async (e) => {
-  e.preventDefault();
-  if (!joinCode.trim()) return;
-  try {
-    await apiCall('/api/rooms/join', { method: 'POST', body: { code: joinCode.trim().toUpperCase() } });
-    setJoinCode('');
-    await loadRooms();
-  } catch (err) { alert(err.message); }
-};
-  
+  const joinRoom = async (e) => {
+    e.preventDefault();
+    if (!joinCode.trim()) return;
+    try {
+      await apiCall('/api/rooms/join', { method: 'POST', body: { code: joinCode.trim().toUpperCase() } });
+      setJoinCode('');
+      await loadRooms();
+    } catch (err) { alert(err.message); }
+  };
 
   const pending = tasks.filter((t) => t.status === 'PENDING');
   const done = tasks.filter((t) => t.status === 'DONE');
 
   return (
-    <div style={{ maxWidth: 680, margin: '0 auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1 style={{ margin: 0 }}>📚 StudySync</h1>
+    <div className="wrap">
+      <header className="topbar">
+        <span className="logo">StudySync</span>
         <div>
-          <span style={{ marginRight: 12, color: '#555' }}>{user.name}</span>
-          <button onClick={onLogout}>Log out</button>
+          <span className="user-line">{user.name}</span>
+          <button className="btn" onClick={onLogout}>Log out</button>
         </div>
       </header>
 
-      <section style={{ ...panel, marginTop: 24 }}>
+      <section className="glass center">
         {view === 'OFFLINE' && (
           <>
-            <h2 style={{ marginTop: 0 }}>⚫ Ready to focus?</h2>
-            <button onClick={startStudy} style={goBtn}>▶ Start studying</button>
+            <span className="chip chip-off"><span className="dot d-grey" /> Offline</span>
+            <h2 style={{ margin: '14px 0 10px' }}>Ready to focus?</h2>
+            <button className="btn btn-primary" onClick={startStudy}>Start studying</button>
           </>
         )}
         {view === 'STUDYING' && (
           <>
-            <h2 style={{ margin: 0 }}>🟢 Studying</h2>
-            <div style={clock}>{fmt(elapsed)}</div>
-            <p style={{ margin: '4px 0 12px', color: '#666' }}>
+            <span className="chip chip-study"><span className="dot d-green" /> Studying</span>
+            <div className="clock">{fmt(elapsed)}</div>
+            <p className="sub">
               session #{session.id} · {session.segment_count} segment{session.segment_count === 1 ? '' : 's'} · breaks don't count
             </p>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
-              <span style={{ alignSelf: 'center', color: '#555' }}>Take a break:</span>
+            <div className="btn-row">
+              <span className="tiny" style={{ alignSelf: 'center' }}>Take a break:</span>
               {BREAK_OPTIONS.map((m) => (
-                <button key={m} onClick={() => takeBreak(m)}
-                  style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #ccc', cursor: 'pointer' }}>
-                  {m} min
-                </button>
+                <button key={m} className="btn" onClick={() => takeBreak(m)}>{m} min</button>
               ))}
             </div>
-            <button onClick={endStudy} style={endBtn}>■ End session</button>
+            <div className="btn-row">
+              <button className="btn btn-danger" onClick={endStudy}>End session</button>
+            </div>
           </>
         )}
         {view === 'ON_BREAK' && (
           <>
-            <h2 style={{ margin: 0 }}>🟡 On break</h2>
-            <div style={{ ...clock, color: '#b45309' }}>{fmt(breakLeft)}</div>
-            <p style={{ color: '#666', margin: '4px 0' }}>
-              Studied so far: <b>{fmt(elapsed)}</b> — paused while you rest.
-            </p>
-            <p style={{ color: '#888', margin: '4px 0 12px', fontSize: 14 }}>
-              Break time is never counted. Skip back in early, or wait out the clock.
-            </p>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-              <button onClick={resumeStudy} style={goBtn}>▶ Skip break</button>
-              <button onClick={endStudy} style={endBtn}>■ End session</button>
+            <span className="chip chip-break"><span className="dot d-amber" /> On break</span>
+            <div className="clock" style={{ color: '#fcd34d' }}>{fmt(breakLeft)}</div>
+            <p className="sub">Studied so far: <b>{fmt(elapsed)}</b> — paused while you rest.</p>
+            <p className="tiny">Break time is never counted. Skip back in early, or wait out the clock.</p>
+            <div className="btn-row">
+              <button className="btn btn-primary" onClick={resumeStudy}>Skip break</button>
+              <button className="btn btn-danger" onClick={endStudy}>End session</button>
             </div>
           </>
         )}
         {view === 'BREAK_OVER' && (
           <>
-            <h2 style={{ margin: 0 }}>⚪ Break over</h2>
-            <div style={{ ...clock, color: '#888' }}>{fmt(elapsed)}</div>
-            <p style={{ color: '#666', margin: '4px 0 12px' }}>
-              Back at your desk? Resume picks up exactly where you left off.
-            </p>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-              <button onClick={resumeStudy} style={goBtn}>▶ Resume studying</button>
-              <button onClick={endStudy} style={endBtn}>■ End session</button>
+            <span className="chip chip-over"><span className="dot d-white" /> Break over</span>
+            <div className="clock" style={{ color: 'var(--muted)' }}>{fmt(elapsed)}</div>
+            <p className="sub">Back at your desk? Resume picks up exactly where you left off.</p>
+            <div className="btn-row">
+              <button className="btn btn-primary" onClick={resumeStudy}>Resume studying</button>
+              <button className="btn btn-danger" onClick={endStudy}>End session</button>
             </div>
           </>
         )}
       </section>
 
-      {error && <p style={{ color: 'red' }}>⚠ {error}</p>}
-      {summary && <p style={{ color: '#15803d', fontWeight: 600 }}>{summary}</p>}
+      {error && <p className="error">{error}</p>}
+      {summary && <p className="success">{summary}</p>}
 
-      <section style={{ marginBottom: 24 }}>
-        <h2>📈 This week</h2>
-                {streak && streak.current_streak > 0 && (
-          <p style={{ margin: '4px 0', fontWeight: 600, color: '#b45309' }}>
-            🔥 {streak.current_streak}-day streak · best {streak.longest_streak}
+      <section className="glass">
+        <h3 className="sec-title">This week</h3>
+        {streak && streak.current_streak > 0 && (
+          <p className="chip chip-streak" style={{ marginBottom: 8 }}>
+            {streak.current_streak}-day streak · best {streak.longest_streak}
             {streak.needed_seconds > 0
               ? ` — ${fmtShort(streak.needed_seconds)} today keeps it alive`
-              : ' — today counted ✓'}
+              : ' — today counted'}
           </p>
         )}
         {streak && streak.current_streak === 0 && (
-          <p style={{ margin: '4px 0', color: '#666' }}>
-            No streak yet — {fmtShort(streak.needed_seconds)} of study today starts one 🔥
-          </p>
+          <p className="sub">No streak yet — {fmtShort(streak.needed_seconds)} of study today starts one.</p>
         )}
         <WeekStrip daily={daily} />
-        <h2 style={{ marginTop: 24 }}>🕘 Recent sessions</h2>
-        {recent.length === 0 && <p style={{ color: '#888' }}>No sessions yet.</p>}
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+      </section>
+
+      <section className="glass">
+        <h3 className="sec-title">Recent sessions</h3>
+        {recent.length === 0 && <p className="tiny">No sessions yet.</p>}
+        <ul className="list">
           {recent.map((s) => (
-            <li key={s.id} style={{ padding: '6px 0', borderBottom: '1px solid #eee', color: '#333' }}>
-              {s.day} · <b>{fmtShort(s.seconds)}</b> · {s.segment_count} segment{s.segment_count === 1 ? '' : 's'}
-              {s.status === 'ACTIVE' && <span style={{ color: '#16a34a' }}> · 🟢 running now</span>}
+            <li key={s.id} className="row">
+              <span>
+                {s.day} · <b>{fmtShort(s.seconds)}</b> · {s.segment_count} segment{s.segment_count === 1 ? '' : 's'}
+              </span>
+              {s.status === 'ACTIVE' && (
+                <span className="live"><span className="dot d-green" /> running now</span>
+              )}
             </li>
           ))}
         </ul>
       </section>
 
-      <section style={{ marginBottom: 24 }}>
-  <h2>🏠 Study rooms</h2>
-
-  {rooms.length === 0 && (
-    <p style={{ color: '#888' }}>
-      No rooms yet — create one or join with a code.
-    </p>
-  )}
-
-  <ul style={{ listStyle: 'none', padding: 0 }}>
-    {rooms.map((r) => (
-      <li key={r.id} style={{ marginBottom: 6 }}>
-        <strong>{r.name}</strong> · code {r.code} · {r.member_count} member{r.member_count === 1 ? '' : 's'}{' '}
-        <button onClick={() => onOpenRoom(r.id)}>Open →</button>
-      </li>
-    ))}
-  </ul>
-
-  <form onSubmit={createRoom} style={{ marginTop: 8 }}>
-    <input
-      value={newRoom}
-      onChange={(e) => setNewRoom(e.target.value)}
-      placeholder="New room name"
-      maxLength={60}
-    />{' '}
-    <button type="submit">Create room</button>
-  </form>
-
-  <form onSubmit={joinRoom} style={{ marginTop: 8 }}>
-    <input
-      value={joinCode}
-      onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-      placeholder="Join code e.g. 4HBAGV"
-      maxLength={6}
-    />{' '}
-    <button type="submit">Join</button>
-  </form>
-</section>
-
-      <section>
-        <h2>✅ Tasks</h2>
-        <form onSubmit={addTask} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-          <input value={newTask} onChange={(e) => setNewTask(e.target.value)} placeholder="Add a task…"
-            style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ccc' }} />
-          <button type="submit" style={{ padding: '10px 18px', borderRadius: 8, border: '1px solid #ccc', cursor: 'pointer' }}>Add</button>
+      <section className="glass">
+        <h3 className="sec-title">Study rooms</h3>
+        {rooms.length === 0 && <p className="tiny">No rooms yet — create one or join with a code.</p>}
+        <ul className="list">
+          {rooms.map((r) => (
+            <li key={r.id} className="row">
+              <span>
+                <strong>{r.name}</strong> · <span className="code-pill">{r.code}</span> ·{' '}
+                <span className="muted">{r.member_count} member{r.member_count === 1 ? '' : 's'}</span>
+              </span>
+              <button className="btn" onClick={() => onOpenRoom(r.id)}>Open →</button>
+            </li>
+          ))}
+        </ul>
+        <form onSubmit={createRoom} style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <input value={newRoom} onChange={(e) => setNewRoom(e.target.value)}
+            placeholder="New room name" maxLength={60} style={{ flex: 1 }} />
+          <button className="btn" type="submit">Create room</button>
         </form>
-        {tasks.length === 0 && <p style={{ color: '#888' }}>Nothing here yet — add your first task.</p>}
-        {pending.length > 0 && <h3 style={{ color: '#555' }}>To do</h3>}
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        <form onSubmit={joinRoom} style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+            placeholder="Join code e.g. 4HBAGV" maxLength={6} style={{ flex: 1 }} />
+          <button className="btn" type="submit">Join</button>
+        </form>
+      </section>
+
+      <section className="glass">
+        <h3 className="sec-title">Tasks</h3>
+        <form onSubmit={addTask} style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+          <input value={newTask} onChange={(e) => setNewTask(e.target.value)}
+            placeholder="Add a task…" style={{ flex: 1 }} />
+          <button className="btn" type="submit">Add</button>
+        </form>
+        {tasks.length === 0 && <p className="tiny">Nothing here yet — add your first task.</p>}
+        {pending.length > 0 && <p className="tiny" style={{ margin: '10px 0 4px' }}>To do</p>}
+        <ul className="list">
           {pending.map((t) => <TaskRow key={t.id} t={t} onToggle={toggleTask} onDelete={deleteTask} />)}
         </ul>
-        {done.length > 0 && <h3 style={{ color: '#555' }}>Done</h3>}
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        {done.length > 0 && <p className="tiny" style={{ margin: '10px 0 4px' }}>Done</p>}
+        <ul className="list">
           {done.map((t) => <TaskRow key={t.id} t={t} onToggle={toggleTask} onDelete={deleteTask} />)}
         </ul>
       </section>
@@ -420,24 +399,23 @@ function WeekStrip({ daily }) {
   const todaySecs = cols[6].secs;
   return (
     <div>
-      <p style={{ margin: '4px 0 10px', color: '#333' }}>
-        Today: <b>{fmtShort(todaySecs)}</b>{todaySecs >= 1500 ? ' — streak day 🔥' : ''}
+      <p className="sub" style={{ margin: '2px 0 8px' }}>
+        Today: <b>{fmtShort(todaySecs)}</b>
+        {todaySecs >= 1500 ? <span className="streak-day"> · streak day</span> : ''}
       </p>
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div className="week">
         {cols.map((c) => (
-          <div key={c.key} style={{ flex: 1, textAlign: 'center' }}>
-            <div style={{ fontSize: 11, color: '#666', height: 16 }}>{c.secs > 0 ? fmtShort(c.secs) : ''}</div>
-            <div style={{ height: 96, display: 'flex', alignItems: 'flex-end' }}>
-              <div style={{
-                width: '100%',
+          <div key={c.key} className="col">
+            <div className="amt">{c.secs > 0 ? fmtShort(c.secs) : ''}</div>
+            <div className="barbox">
+              <div className="bar" style={{
                 height: c.secs > 0 ? `${Math.max(4, Math.round((c.secs / max) * 100))}%` : 2,
-                background: c.today ? '#16a34a' : '#86efac',
-                borderRadius: 4,
+                background: c.today
+                  ? 'linear-gradient(180deg, #a78bfa, #7c5cf6)'
+                  : 'rgba(139, 92, 246, 0.35)',
               }} />
             </div>
-            <div style={{ fontSize: 12, color: c.today ? '#16a34a' : '#999', fontWeight: c.today ? 700 : 400 }}>
-              {c.today ? 'Today' : c.label}
-            </div>
+            <div className={'lbl' + (c.today ? ' today' : '')}>{c.today ? 'Today' : c.label}</div>
           </div>
         ))}
       </div>
@@ -447,13 +425,17 @@ function WeekStrip({ daily }) {
 
 function TaskRow({ t, onToggle, onDelete }) {
   return (
-    <li style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid #eee' }}>
-      <input type="checkbox" checked={t.status === 'DONE'} onChange={() => onToggle(t)} />
-      <span style={{ flex: 1, textDecoration: t.status === 'DONE' ? 'line-through' : 'none', color: t.status === 'DONE' ? '#999' : '#111' }}>
-        {t.title}
-      </span>
-      <button onClick={() => onDelete(t.id)} title="Delete task"
-        style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#999' }}>✕</button>
+    <li className="row">
+      <label style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, cursor: 'pointer' }}>
+        <input type="checkbox" checked={t.status === 'DONE'} onChange={() => onToggle(t)} />
+        <span style={{
+          textDecoration: t.status === 'DONE' ? 'line-through' : 'none',
+          color: t.status === 'DONE' ? 'var(--muted-2)' : 'var(--text)',
+        }}>
+          {t.title}
+        </span>
+      </label>
+      <button className="icon-btn" onClick={() => onDelete(t.id)} title="Delete task">✕</button>
     </li>
   );
 }

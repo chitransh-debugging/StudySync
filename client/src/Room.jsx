@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
-
 const BASE = import.meta.env.DEV ? 'http://localhost:5000' : '';
-const DOT = { STUDYING: '🟢', ON_BREAK: '🟡', BREAK_OVER: '⚪', OFFLINE: '⚫' };
 const BREAK_OPTIONS = [5, 10, 15, 30];
+const DOT_CLASS = { STUDYING: 'd-green', ON_BREAK: 'd-amber', BREAK_OVER: 'd-white', OFFLINE: 'd-grey' };
 
 function fmt(total) {
   const h = Math.floor(total / 3600);
@@ -78,7 +77,7 @@ export default function Room({ user, roomId, onBack, onLogout }) {
 
   // socket: connect once, join the room, live-update on every broadcast
   useEffect(() => {
-    const s = io(BASE, { auth: { token: localStorage.getItem('studysync_token') } });
+    const s = io(BASE || undefined, { auth: { token: localStorage.getItem('studysync_token') } });
     socketRef.current = s;
 
     s.on('connect', () => {
@@ -134,7 +133,7 @@ export default function Room({ user, roomId, onBack, onLogout }) {
     return () => clearInterval(tick);
   }, []);
 
-  // timer actions: REST first, then broadcast to the room
+  // timer actions: REST first, then broadcast; room-started sessions auto-attach
   const runTimerAction = async (path, body) => {
     try {
       await apiCall(path, { method: 'POST', body });
@@ -178,7 +177,8 @@ export default function Room({ user, roomId, onBack, onLogout }) {
       setError(err.message);
     }
   };
-    const removeTask = async (taskId) => {
+
+  const removeTask = async (taskId) => {
     try {
       await apiCall(`/api/rooms/${roomId}/tasks/${taskId}`, { method: 'DELETE' });
       setError('');
@@ -227,129 +227,134 @@ export default function Room({ user, roomId, onBack, onLogout }) {
   const st = mine ? mine.state : 'OFFLINE';
 
   return (
-    <div style={{ maxWidth: 760, margin: '0 auto', padding: 16 }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <button onClick={onBack}>← Dashboard</button>
+    <div className="wrap" style={{ maxWidth: 860 }}>
+      <header className="topbar">
+        <button className="btn" onClick={onBack}>← Dashboard</button>
         <div>
-          {user && user.name ? <span style={{ marginRight: 8 }}>{user.name}</span> : null}
-          <button onClick={onLogout}>Log out</button>
+          <span className="user-line">{user && user.name}</span>
+          <button className="btn" onClick={onLogout}>Log out</button>
         </div>
       </header>
 
-      {error && <p style={{ color: 'red' }}>{error}</p>}
+      {error && <p className="error">{error}</p>}
 
       {room && (
-        <section style={{ marginTop: 16 }}>
-          <h2>{room.name}</h2>
-          <p>
-            Room code: <strong style={{ fontSize: 20 }}>{room.code}</strong>{' '}
-            <button onClick={copyCode}>{copied ? 'Copied!' : 'Copy code'}</button>
-           <button onClick={leaveRoom}>Leave room</button>
+        <section className="glass">
+          <h2 style={{ marginTop: 0 }}>{room.name}</h2>
+          <p style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span className="tiny">Room code</span>
+            <span className="code-pill">{room.code}</span>
+            <button className="btn" onClick={copyCode}>{copied ? 'Copied!' : 'Copy'}</button>
+            <button className="btn btn-danger" onClick={leaveRoom}>Leave room</button>
           </p>
-          <p style={{ color: '#666' }}>Share this code — friends join it from their Dashboard.</p>
+          <p className="tiny">Share this code — friends join it from their Dashboard.</p>
         </section>
       )}
 
-      <section style={{ marginTop: 16 }}>
-        <h3>Members (live)</h3>
-        {members.length === 0 && <p>Waiting for the first update…</p>}
-        <ul style={{ listStyle: 'none', padding: 0 }}>
+      <section className="glass">
+        <h3 className="sec-title">Members — live</h3>
+        {members.length === 0 && <p className="tiny">Waiting for the first update…</p>}
+        <ul className="list">
           {members.map((m) => (
-            <li key={m.user_id} style={{ marginBottom: 4 }}>
-              {DOT[m.state] || '⚫'} <strong>{m.name}</strong>
-              {' '}· this session: {fmtShort(m.elapsed_seconds)}
-              {m.state === 'ON_BREAK' && m.break_ends_at
-                ? ` · break till ${localTime(m.break_ends_at)}`
-                : ''}
+            <li key={m.user_id} className="row">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                <span className={'dot ' + (DOT_CLASS[m.state] || 'd-grey')} />
+                <strong>{m.name}</strong>
+                <span className="muted">this session: {fmtShort(m.elapsed_seconds)}</span>
+              </span>
+              {m.state === 'ON_BREAK' && m.break_ends_at && (
+                <span className="tiny">break till {localTime(m.break_ends_at)}</span>
+              )}
             </li>
           ))}
         </ul>
       </section>
 
-      <section style={{ marginTop: 16 }}>
-        <h3>Today in this room</h3>
-        <p>
+      <section className="glass">
+        <h3 className="sec-title">Today in this room</h3>
+        <p className="sub" style={{ margin: 0 }}>
           {members.length === 0
             ? '—'
             : members.map((m) => `${m.name}: ${fmtShort(m.today_seconds)}`).join(' · ')}
         </p>
       </section>
 
-      <section style={{ marginTop: 16 }}>
-        <h3>My timer</h3>
-                {mine && String(mine.room_id || '') !== String(roomId) && (
-          <p style={{ color: '#b45309' }}>
+      <section className="glass center">
+        <h3 className="sec-title">My timer</h3>
+
+        {mine && String(mine.room_id || '') !== String(roomId) && (
+          <p className="hint">
             Your running session started outside this room.{' '}
-            <button onClick={moveSessionHere}>Move it here</button>
+            <button className="btn" onClick={moveSessionHere}>Move it here</button>
           </p>
         )}
+
         {st === 'OFFLINE' && (
-          <div>
-            <p>⚫ Not studying — start when ready. Your time counts the same everywhere.</p>
-            <button onClick={startStudy}>Start studying</button>
-          </div>
+          <>
+            <span className="chip chip-off"><span className="dot d-grey" /> Offline</span>
+            <p className="sub">Not studying — start when ready. Your time counts the same everywhere.</p>
+            <button className="btn btn-primary" onClick={startStudy}>Start studying</button>
+          </>
         )}
 
         {st === 'STUDYING' && (
-          <div>
-            <p style={{ fontSize: 32 }}>🟢 {fmt(elapsed)}</p>
-            {BREAK_OPTIONS.map((b) => (
-              <button key={b} onClick={() => takeBreak(b)} style={{ marginRight: 8 }}>
-                Break {b}m
-              </button>
-            ))}
-            <button onClick={endSession}>End session</button>
-          </div>
+          <>
+            <span className="chip chip-study"><span className="dot d-green" /> Studying</span>
+            <div className="clock">{fmt(elapsed)}</div>
+            <div className="btn-row">
+              {BREAK_OPTIONS.map((b) => (
+                <button key={b} className="btn" onClick={() => takeBreak(b)}>Break {b}m</button>
+              ))}
+            </div>
+            <div className="btn-row">
+              <button className="btn btn-danger" onClick={endSession}>End session</button>
+            </div>
+          </>
         )}
 
         {st === 'ON_BREAK' && (
-          <div>
-            <p style={{ fontSize: 28 }}>
-              🟡 On break till {localTime(mine && mine.break_ends_at)} — break time never counts
-            </p>
-            <button onClick={resumeStudy}>Skip break — resume now</button>{' '}
-            <button onClick={endSession}>End session</button>
-          </div>
+          <>
+            <span className="chip chip-break"><span className="dot d-amber" /> On break</span>
+            <p className="sub">Break till {localTime(mine && mine.break_ends_at)} — break time never counts.</p>
+            <div className="btn-row">
+              <button className="btn btn-primary" onClick={resumeStudy}>Skip break — resume now</button>
+              <button className="btn btn-danger" onClick={endSession}>End session</button>
+            </div>
+          </>
         )}
 
         {st === 'BREAK_OVER' && (
-          <div>
-            <p>⚪ Break over — nothing counts until you resume</p>
-            <button onClick={resumeStudy}>Resume studying</button>{' '}
-            <button onClick={endSession}>End session</button>
-          </div>
+          <>
+            <span className="chip chip-over"><span className="dot d-white" /> Break over</span>
+            <p className="sub">Nothing counts until you resume.</p>
+            <div className="btn-row">
+              <button className="btn btn-primary" onClick={resumeStudy}>Resume studying</button>
+              <button className="btn btn-danger" onClick={endSession}>End session</button>
+            </div>
+          </>
         )}
       </section>
 
-      <section style={{ marginTop: 16 }}>
-        <h3>Room tasks (shared)</h3>
-        <form onSubmit={addTask}>
-          <input
-            value={newTask}
-            onChange={(e) => setNewTask(e.target.value)}
-            placeholder="Add a room task…"
-            maxLength={120}
-          />{' '}
-          <button type="submit">Add</button>
+      <section className="glass">
+        <h3 className="sec-title">Room tasks — shared</h3>
+        <form onSubmit={addTask} style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          <input value={newTask} onChange={(e) => setNewTask(e.target.value)}
+            placeholder="Add a room task…" maxLength={120} style={{ flex: 1 }} />
+          <button className="btn" type="submit">Add</button>
         </form>
-        <ul style={{ listStyle: 'none', padding: 0 }}>
+        <ul className="list">
           {tasks.map((t) => (
-            <li key={t.id}>
-              <label
-                style={{
-                  cursor: 'pointer',
+            <li key={t.id} className="row">
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, cursor: 'pointer' }}>
+                <input type="checkbox" checked={t.status === 'DONE'} onChange={() => toggleTask(t.id)} />
+                <span style={{
                   textDecoration: t.status === 'DONE' ? 'line-through' : 'none',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={t.status === 'DONE'}
-                  onChange={() => toggleTask(t.id)}
-                />{' '}
-                {t.title}
+                  color: t.status === 'DONE' ? 'var(--muted-2)' : 'var(--text)',
+                }}>
+                  {t.title}
+                </span>
               </label>
-                            <button onClick={() => removeTask(t.id)} title="Remove task"
-                style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#999' }}>✕</button>
+              <button className="icon-btn" onClick={() => removeTask(t.id)} title="Remove task">✕</button>
             </li>
           ))}
         </ul>
